@@ -9,9 +9,13 @@ C++ 向けの競技プログラミング用ライブラリ集です（一部 AtC
 | `geometry.hpp` | 整数座標の2次元幾何 | 標準ライブラリ |
 | `graph/weighted_graph.hpp` | 重み付きグラフ・最短路（`graph/edge.hpp` を使用） | 標準ライブラリ |
 | `graph/lca.hpp` | ダブリング LCA・木上の距離 | 標準ライブラリ |
+| `graph/tree_utils.hpp` | 木の直径・中心・重心・オイラーツアー | 標準ライブラリ |
+| `graph/dag.hpp` | トポロジカルソート・二部グラフ判定/奇閉路復元・SCC縮約DAG | ACL (`atcoder/scc`) |
 | `union_find.hpp` | Union-Find（素集合データ構造） | 標準ライブラリ |
 | `compress.hpp` | 座標圧縮 | 標準ライブラリ |
-| `interval_count.hpp` | 座標圧縮付き Fenwick Tree による区間個数集計 | ACL (`atcoder/fenwicktree`) |
+| `interval_count.hpp` | 座標圧縮付き Fenwick Tree による区間個数集計 | ACL (`atcoder/fenwicktree`), `compress.hpp` |
+| `doubling.hpp` | ダブリング（単純遷移・モノイド積付き） | 標準ライブラリ |
+| `rolling_hash.hpp` | mod $2^{61}-1$ ローリングハッシュ・LCP | 標準ライブラリ |
 | `comb.hpp` | 二項係数（`nCr` / `nPr` / `nHr`、自動拡張） | ACL (`atcoder/modint`) |
 | `sieve.hpp` | 線形篩・高速素因数分解・約数列挙 | 標準ライブラリ |
 | `program.cpp` | 解答用テンプレート | GCC / ACL (`atcoder/all`) |
@@ -46,11 +50,12 @@ C++ 向けの競技プログラミング用ライブラリ集です（一部 AtC
 重み付きグラフ `weighted_graph`（0-indexed、到達不能時の距離 `INF = 1e18`）。
 
 - `weighted_graph(int n)` / `weighted_graph(int n, bool isDirected)`: 頂点数 `n` で初期化（デフォルトは無向）
-- `add_edge(int u, int v, int weight)`: 辺を追加
+- `add_edge(int u, int v, ll weight)`: 辺を追加（重みは `long long` 対応）
 - `get_n()`: 頂点数を取得
-- `dijkstra(int start)` -> `pair<vector<ll>, vector<int>>`: `{dist, prev}` を返却（非負辺）
+- `dijkstra(int start)` / `dijkstra(const vector<int>& starts)` -> `pair<vector<ll>, vector<int>>`: `{dist, prev}` を返却（非負辺、単一/多始点対応）
+- `bfs01(int start)` / `bfs01(const vector<int>& starts)` -> `pair<vector<ll>, vector<int>>`: `{dist, prev}` を返却（重み 0/1 辺専用 $O(V + E)$）
 - `restore_path(const vector<int>& prev, int goal)` -> `vector<int>`: `prev` から `goal` までの経路を復元
-- `floyd_warshall()` -> `vector<vector<ll>>`: 全点対間最短距離行列を返却
+- `floyd_warshall()` -> `vector<vector<ll>>`: 全点対間最短距離行列を返却（多重辺・負辺の非到達スキップ対応）
 - `bellman_ford(int start)` -> `tuple<vector<ll>, vector<int>, bool>`: `{dist, prev, has_negative_cycle}` を返却（負辺・負閉路検出対応）
 
 ---
@@ -65,6 +70,29 @@ C++ 向けの競技プログラミング用ライブラリ集です（一部 AtC
 - `depth(v)`: 根からの深さ
 - `la(v, k)`: `v` の `k` 個上の祖先（存在しなければ `-1`）
 - `on_path(u, v, x)`: `x` が `u-v` パス上にあるか判定
+
+---
+
+### `graph/tree_utils.hpp`
+
+無向木（0-indexed）の典型ユーティリティ（すべて非再帰実装）。
+
+- `tree_diameter(g)` -> `tree_diameter_result`: 直径の長さ `dist`・両端点 `u, v`・パス `path`・中心 `centers`（1個または2個）を返却（$O(N)$）
+- `tree_centroids(g)` -> `vector<int>`: 木の重心（最大部分木サイズが $\lfloor N/2 \rfloor$ 以下の頂点、1個または2個）を返却（$O(N)$）
+- `euler_tour(g, root = 0)`: `tin` / `tout` / `parent` / `depth` / `sub_size` / `order` を構築（$O(N)$）
+  - `subtree_range(v)`: 部分木に対応する半開区間 `[tin[v], tout[v])`
+  - `is_ancestor(u, v)`: `u` が `v` の祖先か判定
+
+---
+
+### `graph/dag.hpp`
+
+有向・無向グラフの典型アルゴリズム（0-indexed）。
+
+- `topological_sort(g)` -> `pair<vector<int>, bool>`: トポロジカル順と DAG かどうかを返却（$O(V + E)$）
+- `topological_sort_lex(g)` -> `pair<vector<int>, bool>`: 辞書順最小のトポロジカル順を返却（$O((V + E) \log V)$）
+- `bipartite_check(g)` -> `bipartite_result`: 非連結対応の二部グラフ判定（`is_bipartite`, `color`）。二部グラフでない場合は奇閉路の頂点列 `odd_cycle` を復元（$O(V + E)$）
+- `condense_scc(n, edges)` -> `scc_dag_result`: ACL `scc_graph` による強連結成分分解と重複辺除去済みの縮約 DAG（`comp_cnt`, `comp_id`, `groups`, `dag`）を構築
 
 ---
 
@@ -97,11 +125,34 @@ C++ 向けの競技プログラミング用ライブラリ集です（一部 AtC
 
 ### `interval_count.hpp`
 
-クエリ先読みによる座標圧縮付き Fenwick Tree ラッパー `interval_count<T>`。
+`compress<T>` を用いた座標圧縮付き Fenwick Tree ラッパー `interval_count<T>`。
 
 - `interval_count(vector<T> v)`: 扱う候補値 `v` を先読みして座標圧縮
-- `add(T val)` / `erase(T val)`: `val` の個数を `+1` / `-1`（未登録値なら `false`）
-- `sum(T l, T r)`: 半開区間 `[l, r)` に含まれる個数を返却（`l <= r`、`assert` 使用のため利用側で `<cassert>` 等を include）
+- `add(T val, int delta = 1)` / `erase(T val)`: `val` の個数を `+delta` / `-1`（未登録値なら `false`）
+- `sum(T l, T r)`: 半開区間 `[l, r)` に含まれる個数を返却（`l <= r`）
+- `sum_closed(T l, T r)`: 閉区間 `[l, r]` に含まれる個数を返却（`l <= r`）
+
+---
+
+### `doubling.hpp`
+
+Functional Graph 上のダブリング（0-indexed、構築 $O(N \log K)$・クエリ $O(\log K)$）。
+
+- `doubling(to, max_k)`: 1ステップ先 `to[v]`（行き先なしは `-1`）から最大 `max_k` 回の遷移表を構築
+  - `move(v, k)`: 頂点 `v` から `k` ステップ後の頂点を返却
+- `doubling_monoid<S, op, e>(to, w, max_k)`: 遷移と同時にモノイド積を集約
+  - `prod(v, k)` -> `pair<int, S>`: `{到達頂点, 重みの総積}` を返却
+
+---
+
+### `rolling_hash.hpp`
+
+mod $2^{61}-1$・実行時ランダム基数のローリングハッシュ `rolling_hash`。
+
+- `rolling_hash(const string& s)` / `rolling_hash(const vector<T>& v)`: ハッシュ前計算（$O(N)$）
+- `get(l, r)`: 半開区間 `[l, r)` のハッシュ値（$O(1)$）
+- `concat(h1, h2, len2)`: ハッシュ `h1` と長さ `len2` のハッシュ `h2` を連結（$O(1)$）
+- `lcp(l1, r1, l2, r2)` / `lcp(rh1, l1, r1, rh2, l2, r2)`: 最長共通接頭辞長（$O(\log N)$）
 
 ---
 
